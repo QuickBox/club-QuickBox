@@ -78,20 +78,6 @@
 
 	var navEl = null, pagesEl = null, navObs = null, pagesObs = null, syncing = false;
 
-	/* Load this module's stylesheet without depending on the CSS loader list.
-	 * cqb.path is the theme plugin path; dedupe against any loader-added link. */
-	function loadCss() {
-		var links = document.querySelectorAll('link[rel="stylesheet"]');
-		for (var i = 0; i < links.length; i++) {
-			if (/css\/settings\.css(\?|$)/.test(links[i].href)) return;
-		}
-		var l = document.createElement("link");
-		l.id = "cqb-settings-css";
-		l.rel = "stylesheet";
-		l.href = (cqb.path || "") + "css/settings.css";
-		(document.head || document.documentElement).appendChild(l);
-	}
-
 	/* A mask glyph span whose size and color come from CSS (unlike cqb.icon,
 	 * which inlines an 18px size and --qb-icon fill and so cannot take the
 	 * per-context sizing or the active-row recolor this surface needs). */
@@ -335,12 +321,40 @@
 		return grid.children.length ? grid : null;
 	}
 
-	/* Keep the legend, drop the old scaffolding, append the rebuilt nodes. */
+	/* Keep the legend, drop the old scaffolding, append the rebuilt nodes. A
+	 * control another plugin added to the fieldset (seedingtime appends its own
+	 * into #st_gl .row) is not in any caller's list; it is MOVED, with its
+	 * label, into an extra row after the rebuilt nodes instead of being deleted
+	 * with the scaffolding. Core markup has no unlisted controls, so a stock
+	 * install builds no extra row. */
 	function rebuildFieldset(fieldset, nodes) {
 		var legend = fieldset.querySelector("legend");
+		var kept = nodes.filter(Boolean);
+		var extra = [];
+		/* The rebuilt nodes are detached, so every control still inside the
+		 * fieldset is old scaffolding; skip any a node already owns (a reused
+		 * old node such as the socket budget note). Tiles read the old label,
+		 * so they are built before the scaffolding is removed. */
+		var stray = [].slice.call(fieldset.querySelectorAll("input, select, textarea")).filter(function (c) {
+			return !kept.some(function (n) { return n.contains(c); });
+		});
+		if (stray.length) {
+			var checks = checkGridFrom(fieldset);
+			var specs = stray.filter(function (c) {
+				return c.id && c.type !== "hidden" && c.type !== "checkbox" && c.parentNode;
+			}).map(function (c) { return { id: c.id }; });
+			var grid = fieldGrid(specs);
+			if (checks) extra.push(checks);
+			if (grid) extra.push(grid);
+			/* Hidden or id-less controls have no tile; keep them live and unseen. */
+			stray.forEach(function (c) {
+				if (c.type !== "checkbox" && (c.type === "hidden" || !c.id)) extra.push(c);
+			});
+		}
 		var kids = [].slice.call(fieldset.children);
 		kids.forEach(function (c) { if (c !== legend) c.remove(); });
-		nodes.forEach(function (n) { if (n) fieldset.appendChild(n); });
+		kept.forEach(function (n) { fieldset.appendChild(n); });
+		extra.forEach(function (n) { fieldset.appendChild(n); });
 	}
 
 	function acctCell(ctrl, cls) {
@@ -699,7 +713,6 @@
 
 	/* The dialog is built during webui init; poll briefly in case this module
 	 * lands first, then give up quietly (an absent dialog is a no-op). */
-	loadCss();
 	if (!start()) {
 		var tries = 0;
 		var timer = setInterval(function () {

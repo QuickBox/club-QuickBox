@@ -1147,6 +1147,31 @@
 		obs.observe(container, { childList: true });
 	}
 
+	/* ruTorrent 5.3.29 builds some dialogs (Remove torrent confirm, Label, Help,
+	 * About, Add peer, Rename view) only on first open (theDialogManager.ensure
+	 * appends each straight into #dialog-container), so the one-shot run() never
+	 * sees them. Re-run the idempotent sweeps when a dialog node lands. The
+	 * observer watches direct children only (no subtree) and the sweeps write
+	 * inside the dialogs, so it cannot trigger itself. Older cores build every
+	 * dialog up front and the observer simply never fires. */
+	var lazyObserved = false;
+	function observeLazyDialogs() {
+		if (lazyObserved || !window.MutationObserver) return;
+		var container = document.getElementById("dialog-container");
+		if (!container) return;
+		lazyObserved = true;
+		new MutationObserver(function (muts) {
+			var added = muts.some(function (m) {
+				return Array.prototype.some.call(m.addedNodes, function (n) {
+					return n.nodeType === 1 && n.classList.contains("dlg-window");
+				});
+			});
+			if (!added) return;
+			try { enhanceFieldForms(); } catch (e) { /* never break the dialog */ }
+			try { decorateConfirms(); normalizeFooters(); } catch (e) { /* never break the dialog */ }
+		}).observe(container, { childList: true });
+	}
+
 	/* Edit Torrent (Torrent Properties): each row ships a "change this field"
 	 * checkbox beside a value control, and the plugin submits set_<field>=<cb>
 	 * with the value applied only when the box is on. With nothing disabling the
@@ -1261,6 +1286,7 @@
 		try { enhanceEmptyStates(); } catch (e) { /* never break the dialog */ }
 		try { decorateConfirms(); normalizeFooters(); } catch (e) { /* never break the dialog */ }
 		try { observeFileManager(); } catch (e) { /* never break the dialog */ }
+		try { observeLazyDialogs(); } catch (e) { /* never break the dialog */ }
 		try { sweepBrowse(); patchDirBrowser(); } catch (e) { /* never break the dialog */ }
 		return enhanced("tadd", "data-cqb-add") &&
 			enhanced("tskConsole", "data-cqb-tsk") &&

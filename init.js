@@ -42,7 +42,7 @@
 	 * chrome never flashes unstyled; a timer clears it even if a fetch fails. */
 	var hold = document.createElement("style");
 	hold.id = "cqb-hold";
-	hold.textContent = "#Layout,#t,#StatusBar,#side-panel{visibility:hidden!important}";
+	hold.textContent = "#t,#StatusBar,#side-panel,#offcanvas-sidepanel,#maincont{visibility:hidden!important}";
 	(document.head || root).appendChild(hold);
 	function clearHold() {
 		var h = document.getElementById("cqb-hold");
@@ -187,7 +187,7 @@
 	 * window.cqb -- shared helpers for the feature modules.
 	 * ============================================================ */
 	var TIP_DELAY = 400;
-	var tipEl = null, tipTimer = null, tipTarget = null;
+	var tipEl = null, tipTimer = null, tipTarget = null, tipShownFor = null;
 	function ensureTip() {
 		if (tipEl) return tipEl;
 		tipEl = document.createElement("div");
@@ -209,6 +209,7 @@
 		return !!(ex && ex.getAttribute("aria-expanded") === "true");
 	}
 	function showTip(el, pointerX) {
+		if (!el.isConnected) { hideTip(); return; } /* its row re-rendered during the hover delay */
 		if (tipSuppressed(el)) return;
 		var text = el.getAttribute("data-cqb-tip");
 		if (!text) return;
@@ -245,6 +246,7 @@
 		t.style.left = left + "px";
 		t.style.top = top + "px";
 		t.style.opacity = "1";
+		tipShownFor = el;
 	}
 	function scheduleTip(el, pointerX) {
 		clearTimeout(tipTimer);
@@ -254,6 +256,7 @@
 	function hideTip() {
 		clearTimeout(tipTimer);
 		tipTarget = null;
+		tipShownFor = null;
 		if (tipEl) tipEl.style.opacity = "0";
 	}
 
@@ -368,6 +371,9 @@
 					for (var j = 0; j < m.addedNodes.length; j++) migrateTree(m.addedNodes[j]);
 				}
 			}
+			/* A table re-render replaces the hovered row without a mouseout, which
+			 * would leave its tip stuck on screen; one property read per batch. */
+			if (tipShownFor && !tipShownFor.isConnected) hideTip();
 		}).observe(document.documentElement, {
 			subtree: true, childList: true, attributes: true, attributeFilter: ["title"]
 		});
@@ -417,7 +423,12 @@
 
 	function cookieVariant() {
 		var m = document.cookie.match(/(?:^|;\s*)qb_theme=([^;]*)/);
-		var theme = m ? decodeURIComponent(m[1]) : "";
+		var theme = "";
+		if (m) {
+			/* A malformed percent-escape throws URIError and would stop the whole
+			 * skin from loading; an unreadable value is the same as no cookie. */
+			try { theme = decodeURIComponent(m[1]); } catch (e) { theme = ""; }
+		}
 		/* qb_theme maps 1:1 to a variant; an unknown/missing value is spectre. */
 		return VARIANTS.indexOf(theme) !== -1 ? theme : "spectre";
 	}
