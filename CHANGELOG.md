@@ -2,6 +2,13 @@
 
 Release notes for the club-QuickBox ruTorrent skin, newest first.
 
+## v2.7.3 (2026-12-19)
+
+### Fixed
+
+- Flags on stock ruTorrent, localized tracker tone, no Peers client rewrite loop
+- Theme lazily built dialogs, keep plugin settings, and guard the variant cookie
+
 ## v2.7.2 (2026-11-18)
 
 ### Fixed
