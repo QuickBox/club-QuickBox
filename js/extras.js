@@ -3,17 +3,14 @@
  *
  *  Loaded by init.js once theWebUI is ready. Runs in global scope with
  *  theWebUI, jQuery ($, $$), theUILang, theDialogManager, RGBackground and
- *  window.cqb available. Three QuickBox-only touches: a full-window drop
- *  zone that feeds the core add-torrent path, a Ctrl/Cmd+K command palette,
- *  and the cqb.setVariant helper the palette and the top-bar switcher share.
+ *  window.cqb available. Two QuickBox-only touches: a full-window drop
+ *  zone that feeds the core add-torrent path and a Ctrl/Cmd+K command palette
+ *  (which switches variants through init.js's cqb.setVariant).
  *  The leading semicolon keeps the file safe under script concatenation.
  */
 ;(function (cqb) {
 	"use strict";
 	if (!cqb) return;
-
-	var OVERRIDE_KEY = "qb-rutorrent-variant";
-	var VARIANTS = ["spectre", "smoked", "reel", "defaulted"];
 
 	function lang(key, fallback) {
 		try {
@@ -30,55 +27,6 @@
 		s.style.webkitMaskImage = u;
 		s.style.maskImage = u;
 		return s;
-	}
-
-	/* ============================================================
-	 * cqb.setVariant -- one apply path for variant changes. init.js may
-	 * own this later; this fallback stands in while lanes build in parallel.
-	 * ============================================================ */
-	function repaintTableBars() {
-		try {
-			if (typeof RGBackground !== "function" || typeof theWebUI === "undefined" || !theWebUI || !theWebUI.tables) return;
-			var cs = getComputedStyle(document.documentElement);
-			var prgStart = cs.getPropertyValue("--qb-prg-start").trim();
-			var prgEnd = cs.getPropertyValue("--qb-prg-end").trim();
-			if (!prgStart || !prgEnd) return;
-			for (var k in theWebUI.tables) {
-				var obj = theWebUI.tables[k] && theWebUI.tables[k].obj;
-				if (obj) {
-					obj.prgStartColor = new RGBackground(prgStart);
-					obj.prgEndColor = new RGBackground(prgEnd);
-				}
-			}
-		} catch (e) { /* a repaint must not break the engine */ }
-	}
-
-	if (typeof cqb.setVariant !== "function") {
-		cqb.setVariant = function (v) {
-			var root = document.documentElement;
-			var variant = VARIANTS.indexOf(v) !== -1 ? v : null;
-			try {
-				if (v === "auto") window.localStorage.removeItem(OVERRIDE_KEY);
-				else if (variant) window.localStorage.setItem(OVERRIDE_KEY, variant);
-			} catch (e) { /* storage unavailable: session-only apply */ }
-			var applied = variant;
-			if (!applied) {
-				var m = document.cookie.match(/(?:^|;\s*)qb_theme=([^;]*)/);
-				var theme = m ? decodeURIComponent(m[1]) : "";
-				applied = VARIANTS.indexOf(theme) !== -1 ? theme : "spectre";
-			}
-			var dark = applied !== "defaulted";
-			root.setAttribute("data-qb-variant", applied);
-			root.setAttribute("data-bs-theme", dark ? "dark" : "light");
-			root.style.colorScheme = dark ? "dark" : "light";
-			var primary = getComputedStyle(root).getPropertyValue("--qb-primary").trim();
-			if (primary) root.style.accentColor = primary;
-			if (typeof setThemeHint === "function") {
-				try { setThemeHint(dark); } catch (e) { /* hint is best-effort */ }
-			}
-			repaintTableBars();
-			return applied;
-		};
 	}
 
 	/* ============================================================

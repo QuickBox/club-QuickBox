@@ -33,16 +33,25 @@
 		{ ch: "S", kind: "snubbed",   svg: "flag-snubbed",   label: "cqb_peerFlagSnubbed" }
 	];
 
-	/* geoip2 serves its flag gifs from plugins/geoip2/flags/<cc>.gif. The flag is
-	 * relocated out of Address into the Flags column, so it is drawn as a fresh
-	 * element pointed at this base (derived off the theme plugin path, which ends
-	 * in the skin dir) rather than reusing the geoip .stable-icon node. */
+	/* The flag gifs live at plugins/<geoip plugin>/flags/<cc>.gif. QuickBox ships the
+	 * geoip2 plugin; stock ruTorrent has plugins/geoip (same flags/ layout, same
+	 * geoip_flag_<cc> row class). The flag is relocated out of Address into the Flags
+	 * column, so it is drawn as a fresh element pointed at this base (derived off the
+	 * theme plugin path, which ends in the skin dir) rather than reusing the geoip
+	 * .stable-icon node. geoip2 wins when both are enabled; the base is resolved
+	 * lazily because the plugin list may not be loaded when this file first runs. */
+	var flagsRoot = null;
 	function flagsBase() {
+		if (flagsRoot !== null) return flagsRoot;
 		var p = (cqb && cqb.path) || "";
 		var root = p.replace(/plugins\/theme\/.*$/, "");
-		return root + "plugins/geoip2/flags/";
+		var tp = window.thePlugins;
+		var has2 = !!(tp && typeof tp.isInstalled === "function" && tp.isInstalled("geoip2"));
+		var base = root + "plugins/" + (has2 ? "geoip2" : "geoip") + "/flags/";
+		/* Only remember a positive answer once the plugin list exists. */
+		if (tp && tp.list) flagsRoot = base;
+		return base;
 	}
-	var FLAGS_BASE = flagsBase();
 
 	function tableObj() {
 		try {
@@ -93,7 +102,7 @@
 	function makeGeoFlag(cc, name) {
 		var f = document.createElement("span");
 		f.className = "cqb-flag-geo";
-		f.style.backgroundImage = 'url("' + FLAGS_BASE + cc + '.gif")';
+		f.style.backgroundImage = 'url("' + flagsBase() + cc + '.gif")';
 		if (cqb.tooltip && name) cqb.tooltip(f, name);
 		return f;
 	}
@@ -161,8 +170,10 @@
 		var div = firstDiv(td);
 		if (!div) return;
 		var raw = div.textContent || "";
-		if (div.getAttribute("data-cqb-cv") === raw && div.querySelector(".cqb-ver")) return;
 		var m = /^(.*\S)\s+(v?\d[\w.\-]*)$/.exec(raw);
+		/* A name with no version token has no .cqb-ver to find, so the stamp alone
+		 * says it is already settled; rewriting it every frame is wasted DOM work. */
+		if (div.getAttribute("data-cqb-cv") === raw && (!m || div.querySelector(".cqb-ver"))) return;
 		div.textContent = "";
 		if (m) {
 			div.appendChild(document.createTextNode(m[1] + " "));

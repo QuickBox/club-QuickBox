@@ -65,53 +65,6 @@
 		}
 	}
 
-	/* ============================================================
-	 * cqb.setVariant -- apply a variant override the way init.js does.
-	 * Defined here only when init.js has not already exposed it, so the
-	 * palette can switch themes. Mirrors the init.js resolve + apply.
-	 * ============================================================ */
-	function cssVar(n) {
-		return getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-	}
-	function cookieVariant() {
-		var m = document.cookie.match(/(?:^|;\s*)qb_theme=([^;]*)/);
-		var theme = m ? decodeURIComponent(m[1]) : "";
-		return VARIANTS.indexOf(theme) !== -1 ? theme : "spectre";
-	}
-	function repaintMeters() {
-		if (typeof RGBackground !== "function") return;
-		var prgStart = cssVar("--qb-prg-start"), prgEnd = cssVar("--qb-prg-end");
-		var ok = cssVar("--qb-primary"), danger = cssVar("--qb-destructive");
-		if (window.theWebUI && theWebUI.tables) {
-			for (var k in theWebUI.tables) {
-				var obj = theWebUI.tables[k] && theWebUI.tables[k].obj;
-				if (obj) { obj.prgStartColor = new RGBackground(prgStart); obj.prgEndColor = new RGBackground(prgEnd); }
-			}
-		}
-		if (window.thePlugins) {
-			["diskapceh", "diskspace", "quotaspace", "cpuload"].forEach(function (n) {
-				var p = thePlugins.get(n);
-				if (p && p.enabled) { p.prgStartColor = new RGBackground(ok); p.prgEndColor = new RGBackground(danger); }
-			});
-		}
-	}
-	if (typeof cqb.setVariant !== "function") {
-		cqb.setVariant = function (override) {
-			try {
-				if (override === "auto") window.localStorage.removeItem(VKEY);
-				else window.localStorage.setItem(VKEY, override);
-			} catch (e) { /* storage unavailable: session-only apply */ }
-			var variant = override === "auto" ? cookieVariant() : override;
-			var dark = variant !== "defaulted";
-			var root = document.documentElement;
-			root.setAttribute("data-qb-variant", variant);
-			root.setAttribute("data-bs-theme", dark ? "dark" : "light");
-			root.style.colorScheme = dark ? "dark" : "light";
-			root.style.accentColor = cssVar("--qb-primary");
-			if (typeof setThemeHint === "function") { try { setThemeHint(dark); } catch (e) {} }
-			try { repaintMeters(); } catch (e) {}
-		};
-	}
 	function currentOverride() {
 		try {
 			var v = window.localStorage.getItem(VKEY);

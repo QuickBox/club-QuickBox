@@ -103,9 +103,6 @@
 	function fmtBytes(b) {
 		try { var s = conv().bytes(b, "details"); return s || "0 B"; } catch (e) { return "0 B"; }
 	}
-	function fmtTime(sec) {
-		try { return conv().time(sec); } catch (e) { return ""; }
-	}
 	function dash(el) { el.textContent = "—"; el.classList.add("cqb-muted"); }
 	function setText(el, text) {
 		if (text == null || text === "") { dash(el); return; }
@@ -400,7 +397,6 @@
 			var trkStatusVal = el("div", "cqb-meta-value cqb-status-cell", trkStatusRow);
 			var trkStatusPill = el("span", "cqb-status-pill", trkStatusVal);
 			trkStatusPill.textContent = "—";
-			var trkAnnounceMeta = metaRow(tracker, t("cqb_det_next_announce", "Next announce"));
 
 			var storage = buildCard(cards, "tab-filemanager", t("cqb_det_storage", "Storage"));
 			var pathRow = el("div", "cqb-meta cqb-meta-wide", storage);
@@ -464,7 +460,7 @@
 				tEta: tEta.value, tEl: tEl.value, tRem: tRem.value,
 				seedVal: seedVal, seedFill: seedFill, peerVal: peerVal, peerFill: peerFill,
 				wasted: wastedMeta.value,
-				trkUrl: trkUrl, trkStatus: trkStatusPill, trkAnnounce: trkAnnounceMeta.value,
+				trkUrl: trkUrl, trkStatus: trkStatusPill,
 				pathVal: pathVal, diskVal: diskVal, diskFill: diskFill, diskTrack: diskTrack,
 				hashVal: hashVal, cmtVal: cmtVal, fmBtn: fmBtn
 			};
@@ -480,6 +476,30 @@
 		if (n.indexOf("Up") !== -1 || n.indexOf("Completed") !== -1) return "seeding";
 		if (n.indexOf("Incompleted") !== -1) return "stopped";
 		return "stopped";
+	}
+
+	/* Tone from ruTorrent 5.3.28+ per-tracker `state` (error / warning / working /
+	 * unannounced / disabled), worst counted tracker wins, mirroring core's own
+	 * summary order. Returns "" when no tracker carries a state (older core, or the
+	 * status getters switched off), so the caller falls back to the text match. */
+	function trackerStateTone(trks) {
+		if (!trks) return "";
+		var seen = false, error = false, live = false, unannounced = false;
+		for (var k in trks) {
+			var trk = trks[k];
+			if (!trk || !trk.state) continue;
+			seen = true;
+			if (trk.state === "disabled") continue;
+			if (window.theFormatter && typeof theFormatter.trackerType === "function" &&
+				theFormatter.trackerType(trk.type) === "dht") continue;
+			if (trk.state === "error") error = true;
+			else if (trk.state === "warning" || trk.state === "working") live = true;
+			else unannounced = true;
+		}
+		if (!seen) return "";
+		if (error) return "error";
+		if (live) return "ok";
+		return unannounced ? "updating" : "";
 	}
 
 	function renderGeneral() {
@@ -562,19 +582,16 @@
 			var tsTone = "ok", tsLabel = tsTxt || t("cqb_det_tracker_ok", "OK");
 			if (/error|fail|denied|unreach|not\s*reg|timeout|refus|invalid|unauth/i.test(tsTxt)) tsTone = "error";
 			else if (/updat|announc|pend|connect|work|request/i.test(tsTxt)) tsTone = "updating";
+			/* ruTorrent 5.3.28+ tags each tracker with a language-independent state.
+			 * When present it decides the tone; the English-word match above stays the
+			 * path on every release that does not carry it. A torrent message (d.msg)
+			 * is shown verbatim as the status, so it keeps its word match unless a
+			 * tracker state already says error. */
+			var stTone = trackerStateTone(theWebUI.trackers && theWebUI.trackers[dID]);
+			if (stTone && (!d.msg || stTone === "error")) tsTone = stTone;
 			ov.trkStatus.textContent = tsLabel;
 			ov.trkStatus.setAttribute("data-tone", tsTone);
 			ov.trkStatus.classList.remove("cqb-muted");
-			var nextAnn = "";
-			try {
-				var trks = theWebUI.trackers && theWebUI.trackers[dID];
-				var t0 = trks && (trks[0] || trks["0"]);
-				if (t0 && typeof t0.interval === "number" && typeof t0.last === "number" && t0.last >= 0) {
-					var nxt = Math.round(t0.interval - t0.last);
-					nextAnn = nxt > 0 ? fmtTime(nxt) : t("cqb_det_due_now", "due now");
-				}
-			} catch (e) {}
-			setText(ov.trkAnnounce, nextAnn);
 
 			/* Storage */
 			setMidTrunc(ov.pathVal, spanText("bf"), 0.7);

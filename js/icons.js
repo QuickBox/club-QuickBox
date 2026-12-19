@@ -170,6 +170,7 @@
 
 	/* ---------- upload detection (hash the fetched row image) ---------- */
 	var detectCache = {};
+	var RETRY_MS = 30000;
 	function sha16(buf) {
 		return crypto.subtle.digest("SHA-256", buf).then(function (d) {
 			var a = new Uint8Array(d), h = "", i;
@@ -187,17 +188,26 @@
 			detectCache[key] = Promise.resolve({ kind: "none" });
 			return detectCache[key];
 		}
+		/* A failed probe (network error, non-2xx, unreadable body) is not a fact about
+		 * the image, so it must not stick until reload. It is answered "none" for the
+		 * moment and dropped from the cache after a short hold, which still keeps a
+		 * persistent failure from refetching on every row repaint. */
+		function failed() {
+			var mine = detectCache[key];
+			setTimeout(function () { if (detectCache[key] === mine) delete detectCache[key]; }, RETRY_MS);
+			return { kind: "none" };
+		}
 		detectCache[key] = fetch(imageUrl(kind, name), { credentials: "same-origin" })
 			.then(function (r) { return r.ok ? r.arrayBuffer() : null; })
 			.then(function (buf) {
-				if (!buf) return { kind: "none" };
+				if (!buf) return failed();
 				return sha16(buf).then(function (h) {
 					if (h === UNKNOWN_HASH) return { kind: "unknown" };
 					if (BUNDLED.hasOwnProperty(h)) return { kind: "bundled", glyph: BUNDLED[h] };
 					return { kind: "custom" };
 				});
 			})
-			.catch(function () { return { kind: "none" }; });
+			.catch(failed);
 		return detectCache[key];
 	}
 
