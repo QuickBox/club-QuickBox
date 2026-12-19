@@ -2,12 +2,14 @@
 # check-version.sh - guards that keep the automated version valid and derivable.
 #
 #   bash bin/check-version.sh messages <range>   # every non-merge subject in <range> is a conventional commit
-#   bash bin/check-version.sh consistency [repo]  # plugin.info == init.js == index.json[0], SemVer, ahead of newest tag
+#   bash bin/check-version.sh consistency [repo]  # plugin.info == init.js == index.json[0], SemVer, ahead of the newest tag in HEAD's history
 #   bash bin/check-version.sh --selftest
 #
 # The message gate skips merges and the bot's own chore(release): commits. The
 # consistency gate requires one SemVer across all three sources, strictly above
-# the newest vX.Y.Z tag while that version is untagged (>= once tagged).
+# the newest vX.Y.Z tag while that version is untagged (>= once tagged). Only tags
+# in HEAD's own history count: a push to latest runs ci beside the release job,
+# which can tag the release commit before ci checks out the commit before it.
 set -Eeuo pipefail
 
 # Resolve the repo from the script's own location (overridable) so the checks
@@ -63,7 +65,7 @@ consistency() { # [repo]
 	if [ "$pv" != "$iv" ] || [ "$pv" != "$jv" ]; then
 		echo "version-consistency: FAIL (plugin.info='$pv' init.js='$iv' index='$jv')"; return 1
 	fi
-	newest=$(git -C "$repo" tag --list 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null \
+	newest=$(git -C "$repo" tag --list --merged HEAD 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null \
 		| grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -1) || true
 	if [ -n "$newest" ]; then
 		if git -C "$repo" rev-parse -q --verify "refs/tags/v$pv" >/dev/null 2>&1; then
@@ -125,6 +127,13 @@ selftest() {
 	LBL="consistency-nonsemver-rejected"; no bash "$self" consistency "$d/c4"
 	mkver "$d/c5" 2.6.0 2.6.0 2.6.0   # no tag at all -> aligned and ahead of nothing
 	LBL="consistency-untagged-ok"; ok bash "$self" consistency "$d/c5"
+	# a newer tag on a commit outside HEAD's history (the release commit made while ci
+	# still checks out the commit before it) does not count against HEAD
+	mkver "$d/c7" 2.7.2 2.7.2 2.7.2; git -C "$d/c7" tag v2.7.2
+	git -C "$d/c7" checkout -qb rel; mkver "$d/c7" 2.7.3 2.7.3 2.7.3; git -C "$d/c7" tag v2.7.3; git -C "$d/c7" checkout -q -
+	LBL="consistency-tag-outside-history-ignored"; ok bash "$self" consistency "$d/c7"
+	git -C "$d/c7" merge -q --ff-only rel
+	LBL="consistency-tagged-release-commit-ok"; ok bash "$self" consistency "$d/c7"
 
 	# any-cwd: resolve the repo from CLUB_QB_REPO / the script location, never $PWD
 	mkver "$d/c6" 2.6.0 2.6.0 2.6.0
